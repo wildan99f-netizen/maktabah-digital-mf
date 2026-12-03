@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="id" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maktabah Digital — Sinkronisasi Cloud (Google Sheets & Drive)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- HALAMAN 1: GERBANG MASUK & DAFTAR -->
+    <section id="auth-page" class="auth-page" aria-label="Halaman Masuk dan Daftar Maktabah Digital">
+      <div class="auth-card">
+        <aside class="auth-brand-panel">
+          <div class="brand-badge">MAKTABAH DIGITAL • CLOUD SYNC</div>
+          <h1>Perpustakaan Kitab Tersinkronisasi Antarperangkat.</h1>
+          <p>
+            Kelola koleksi kitab PDF di Google Drive, teks per halaman di Google Sheets,
+            studio koreksi khusus admin, serta verifikasi anggota dari HP maupun komputer.
+          </p>
+          <div class="brand-highlights">
+            <div class="highlight-item">
+              <strong>Sinkronisasi Lintas Perangkat</strong>
+              <span>Input dari HP atau komputer langsung terbaca di perangkat lain.</span>
+            </div>
+            <div class="highlight-item">
+              <strong>Verifikasi &amp; Studio Admin</strong>
+              <span>Persetujuan anggota baru dan perbaikan hasil ekstrak PDF per halaman.</span>
+            </div>
+          </div>
+          <div id="cloud-status-pill" class="brand-footer">Memeriksa koneksi database cloud...</div>
+        </aside>
+
+        <main class="auth-form-panel">
+          <div class="auth-tabs" role="tablist">
+            <button type="button" id="tab-login" class="auth-tab active" role="tab" aria-selected="true">Masuk</button>
+            <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="false">Daftar Anggota</button>
+          </div>
+
+          <div id="auth-alert" class="alert hidden" role="alert"></div>
+
+          <!-- Form Masuk -->
+          <form id="login-form" class="auth-form" autocomplete="on">
+            <div class="form-group">
+              <label for="login-identity">Email atau Nama</label>
+              <input id="login-identity" name="identity" type="text" placeholder="Masukkan email atau nama akun" required />
+            </div>
+            <div class="form-group">
+              <label for="login-password">Kata Sandi</label>
+              <div class="password-wrap">
+                <input id="login-password" name="password" type="password" placeholder="Masukkan kata sandi" required />
+                <button type="button" id="toggle-password" class="btn btn-ghost sm">Lihat</button>
+              </div>
+            </div>
+            <div class="form-row-between">
+              <label class="checkbox-label">
+                <input id="login-remember" type="checkbox" checked />
+                <span>Ingat sesi di perangkat ini</span>
+              </label>
+            </div>
+            <button type="submit" id="btn-login-submit" class="btn btn-primary full-width">Masuk ke Halaman Maktabah</button>
+          </form>
+
+          <!-- Form Daftar Anggota -->
+          <form id="register-form" class="auth-form hidden" autocomplete="off">
+            <div class="form-group">
+              <label for="reg-name">Nama Lengkap</label>
+              <input id="reg-name" name="name" type="text" placeholder="Contoh: Ahmad Fauzi" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-email">Alamat Email</label>
+              <input id="reg-email" name="email" type="email" placeholder="nama@contoh.com" required />
+            </div>
+            <div class="form-group">
+              <label for="reg-password">Kata Sandi</label>
+              <input id="reg-password" name="password" type="password" minlength="6" placeholder="Minimal 6 karakter" required />
+            </div>
+            <p class="form-hint">
+              Akun baru berstatus <strong>pending</strong> di Google Sheets hingga diverifikasi oleh admin.
+            </p>
+            <button type="submit" id="btn-register-submit" class="btn btn-gold full-width">Kirim Pendaftaran Anggota</button>
+          </form>
+        </main>
+      </div>
+    </section>
+
+    <!-- HALAMAN 2: HALAMAN MAKTABAH -->
+    <section id="maktabah-page" class="maktabah-page hidden" aria-label="Halaman Utama Maktabah Digital">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="logo-mark">M</div>
+          <div>
+            <div class="topbar-title">Halaman Maktabah</div>
+            <div id="session-info" class="topbar-subtitle">Memuat sesi...</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="btn-sync-now" class="btn btn-ghost sm">↻ Segarkan Data</button>
+          <button type="button" id="btn-open-upload" class="btn btn-primary sm admin-only hidden">+ Unggah PDF</button>
+          <button type="button" id="btn-open-manual" class="btn btn-outline sm admin-only hidden">+ Naskah Manual</button>
+          <button type="button" id="btn-open-members" class="btn btn-gold sm admin-only hidden">
+            Kelola Anggota <span id="pending-badge" class="badge-count hidden">0</span>
+          </button>
+          <button type="button" id="btn-logout" class="btn btn-ghost sm">Keluar</button>
+        </div>
+      </header>
+
+      <div id="pdfjs-banner" class="banner hidden">
+        <span id="pdfjs-banner-text">Memuat pustaka PDF.js...</span>
+        <button type="button" id="btn-retry-pdfjs" class="btn btn-outline sm">Coba Muat Ulang PDF.js</button>
+      </div>
+
+      <div id="upload-progress-box" class="progress-card hidden">
+        <div class="progress-header">
+          <span id="upload-progress-label">Memproses kitab...</span>
+          <button type="button" id="btn-cancel-upload" class="btn btn-ghost sm">Batalkan</button>
+        </div>
+        <div class="progress-track">
+          <div id="upload-progress-bar" class="progress-fill" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <main class="workspace-grid">
+        <aside class="catalog-panel">
+          <div class="panel-header">
+            <h2>Koleksi Kitab</h2>
+            <span id="book-count" class="pill">0 kitab</span>
+          </div>
+
+          <div class="search-box">
+            <input id="search-books" type="search" placeholder="Cari judul, penulis, atau fan..." />
+          </div>
+
+          <div id="category-filters" class="chip-group"></div>
+
+          <div id="book-list" class="book-list"></div>
+        </aside>
+
+        <section class="reader-panel">
+          <div id="empty-reader" class="empty-state">
+            <h3>Belum Ada Kitab Dipilih</h3>
+            <p>Pilih kitab di sebelah kiri untuk membaca, membandingkan PDF Drive dengan teks, atau mengoreksi halaman.</p>
+          </div>
+
+          <div id="active-reader" class="reader-content hidden">
+            <div class="reader-toolbar">
+              <div>
+                <h2 id="reader-book-title" class="reader-title">Judul Kitab</h2>
+                <div id="reader-book-meta" class="reader-meta">Penulis • Fan</div>
+              </div>
+              <div class="toolbar-group">
+                <button type="button" id="mode-pdf" class="btn btn-outline sm">PDF Asli</button>
+                <button type="button" id="mode-text" class="btn btn-outline sm">Format Teks</button>
+                <button type="button" id="mode-compare" class="btn btn-outline sm">Bandingkan</button>
+              </div>
+            </div>
+
+            <div class="sub-toolbar">
+              <div class="page-nav">
+                <button type="button" id="btn-prev-page" class="btn btn-ghost sm">← Prev</button>
+                <span id="page-indicator" class="page-indicator">Hal 1 / 1</span>
+                <button type="button" id="btn-next-page" class="btn btn-ghost sm">Next →</button>
+              </div>
+
+              <div class="toolbar-group">
+                <select id="paper-theme-select" class="select-sm" title="Tema kertas baca">
+                  <option value="parchment">Kertas Krem</option>
+                  <option value="white">Putih Bersih</option>
+                  <option value="night">Mode Malam</option>
+                </select>
+                <select id="dir-mode-select" class="select-sm" title="Arah teks">
+                  <option value="auto">Arah: Auto</option>
+                  <option value="rtl">Arah: RTL (Arab)</option>
+                  <option value="ltr">Arah: LTR (Latin)</option>
+                </select>
+                <label class="range-label" title="Ukuran huruf teks">
+                  <span>Ukuran</span>
+                  <input id="font-size-range" type="range" min="15" max="32" value="19" />
+                </label>
+                <label class="range-label" title="Tinggi baris teks">
+                  <span>Spasi</span>
+                  <input id="line-height-range" type="range" min="14" max="26" value="18" />
+                </label>
+              </div>
+
+              <div class="toolbar-group">
+                <button type="button" id="btn-copy-page" class="btn btn-ghost sm">Salin Halaman</button>
+                <button type="button" id="btn-export-page-txt" class="btn btn-ghost sm">.TXT Halaman</button>
+                <button type="button" id="btn-export-book-txt" class="btn btn-outline sm">.TXT Kitab</button>
+                <button type="button" id="btn-delete-book" class="btn btn-danger sm admin-only hidden">Hapus Kitab</button>
+              </div>
+            </div>
+
+            <div id="page-badges" class="page-badges"></div>
+
+            <div id="reader-stage" class="reader-stage theme-parchment">
+              <div id="pdf-pane" class="pane pdf-pane">
+                <div class="pane-toolbar">
+                  <span>Tampilan PDF (Google Drive)</span>
+                  <a id="btn-open-drive-tab" href="#" target="_blank" rel="noopener" class="btn btn-ghost sm hidden">Buka Tab Baru ↗</a>
+                </div>
+                <div id="pdf-frame-wrap" class="pdf-frame-wrap">
+                  <iframe id="pdf-drive-iframe" class="pdf-iframe hidden" title="Pratinjau PDF Google Drive"></iframe>
+                  <div id="pdf-placeholder" class="pdf-placeholder">Tidak ada file PDF pada naskah ini.</div>
+                </div>
+              </div>
+
+              <div id="text-pane" class="pane text-pane">
+                <div class="pane-toolbar">
+                  <span>Teks Halaman</span>
+                  <span id="char-count-label" class="muted-sm">0 karakter</span>
+                </div>
+                <div id="text-viewer" class="text-viewer"></div>
+
+                <!-- Studio Koreksi Khusus Admin -->
+                <div id="admin-editor-box" class="admin-editor-box hidden">
+                  <div class="admin-editor-header">
+                    <strong>Studio Koreksi Teks (Khusus Admin)</strong>
+                    <div class="toolbar-group">
+                      <button type="button" id="btn-undo-text" class="btn btn-ghost sm" disabled>Undo (<span id="undo-count">0</span>)</button>
+                      <button type="button" id="btn-clean-spacing" class="btn btn-ghost sm">Rapikan Spasi &amp; Baris</button>
+                      <button type="button" id="btn-fix-punct" class="btn btn-ghost sm">Perbaiki Tanda Baca &amp; Harakat</button>
+                    </div>
+                  </div>
+
+                  <textarea id="admin-text-editor" class="admin-textarea" rows="8" placeholder="Edit teks halaman di sini..."></textarea>
+
+                  <div class="find-replace-grid">
+                    <input id="find-query" type="text" placeholder="Cari teks..." />
+                    <input id="replace-query" type="text" placeholder="Ganti menjadi..." />
+                    <button type="button" id="btn-replace-page" class="btn btn-outline sm">Ganti di Halaman</button>
+                    <button type="button" id="btn-replace-book" class="btn btn-outline sm">Ganti Seluruh Kitab</button>
+                  </div>
+
+                  <div class="admin-editor-footer">
+                    <span id="editor-status" class="muted-sm">Siap mengoreksi halaman aktif.</span>
+                    <button type="button" id="btn-save-page-text" class="btn btn-primary sm">Simpan ke Cloud</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Catatan Muthola'ah per Halaman -->
+            <div class="notes-card">
+              <div class="notes-header">
+                <h3>Catatan Muthola'ah (Halaman Ini)</h3>
+                <button type="button" id="btn-save-note" class="btn btn-gold sm">Simpan Catatan</button>
+              </div>
+              <textarea id="mutholaah-note-input" class="note-textarea" rows="3" placeholder="Tulis faedah, ringkasan, atau catatan kajian untuk halaman aktif..."></textarea>
+              <div id="note-status" class="muted-sm"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </section>
+  </div>
+
+  <!-- Modal Unggah PDF -->
+  <div id="upload-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="upload-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="upload-modal-title">Unggah Kitab PDF ke Drive &amp; Ekstrak Teks</h3>
+        <button type="button" class="close-modal" data-close="upload-modal">✕</button>
+      </div>
+      <form id="upload-pdf-form" class="modal-body">
+        <div class="form-group">
+          <label for="pdf-file-input">Pilih File PDF (Disarankan &le; 20 MB)</label>
+          <input id="pdf-file-input" type="file" accept="application/pdf,.pdf" required />
+        </div>
+        <div class="form-group">
+          <label for="pdf-title-input">Judul Kitab</label>
+          <input id="pdf-title-input" type="text" placeholder="Contoh: Matan Al-Ajurrumiyyah" required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="pdf-author-input">Penulis / Syarah</label>
+            <input id="pdf-author-input" type="text" placeholder="Contoh: Ibnu Ajurrum" />
+          </div>
+          <div class="form-group">
+            <label for="pdf-category-input">Fan / Kategori</label>
+            <input id="pdf-category-input" type="text" placeholder="Contoh: Nahwu" value="Umum" />
+          </div>
+        </div>
+        <label class="checkbox-label">
+          <input id="pdf-also-upload-drive" type="checkbox" checked />
+          <span>Simpan file PDF asli ke folder Google Drive (untuk pratinjau lintas perangkat)</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="upload-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Mulai Ekstrak &amp; Kirim ke Cloud</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Tambah Naskah Manual -->
+  <div id="manual-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="manual-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="manual-modal-title">Tambah Naskah Manual ke Cloud</h3>
+        <button type="button" class="close-modal" data-close="manual-modal">✕</button>
+      </div>
+      <form id="manual-book-form" class="modal-body">
+        <div class="form-group">
+          <label for="manual-title-input">Judul Kitab / Naskah</label>
+          <input id="manual-title-input" type="text" required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="manual-author-input">Penulis</label>
+            <input id="manual-author-input" type="text" />
+          </div>
+          <div class="form-group">
+            <label for="manual-category-input">Fan / Kategori</label>
+            <input id="manual-category-input" type="text" value="Umum" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="manual-drive-url-input">Tautan PDF Google Drive (Opsional)</label>
+          <input id="manual-drive-url-input" type="url" placeholder="https://drive.google.com/file/d/.../preview" />
+        </div>
+        <div class="form-group">
+          <label for="manual-pages-input">Isi Teks (Pisahkan antar halaman dengan baris berisi ---)</label>
+          <textarea id="manual-pages-input" class="admin-textarea" rows="8" placeholder="Teks halaman 1...&#10;---&#10;Teks halaman 2..." required></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="manual-modal">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Naskah</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Kelola Anggota (Admin) -->
+  <div id="members-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="members-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3 id="members-modal-title">Kelola Anggota &amp; Verifikasi (Google Sheets)</h3>
+        <button type="button" class="close-modal" data-close="members-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="chip-group" id="member-filter-group">
+          <button type="button" class="chip active" data-member-filter="all">Semua</button>
+          <button type="button" class="chip" data-member-filter="pending">Menunggu (pending)</button>
+          <button type="button" class="chip" data-member-filter="active">Aktif (active)</button>
+          <button type="button" class="chip" data-member-filter="rejected">Ditolak (rejected)</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Email</th>
+                <th>Peran</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="members-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./assets/config.js"></script>
+  <script src="./assets/app.js"></script>
+</body>
+</html>

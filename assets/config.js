@@ -1,0 +1,7 @@
+/**
+ * KONFIGURASI BACKEND GOOGLE APPS SCRIPT
+ * Ganti nilai APPS_SCRIPT_URL dengan URL Web App hasil Deploy dari Google Apps Script Anda.
+ */
+window.MAKTABAH_CONFIG = {
+  APPS_SCRIPT_URL: 'TEMPEL_URL_WEB_APP_GOOGLE_APPS_SCRIPT_ANDA_DI_SINI'
+};
